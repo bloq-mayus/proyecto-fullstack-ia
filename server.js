@@ -103,6 +103,7 @@ app.get('/api/health', async (req, res) => {
     await pool.query('SELECT 1');
     res.json({ ok: true, mensaje: 'Servidor y MySQL conectados' });
   } catch (error) {
+    console.error('Error MySQL health:', error);
     res.status(500).json({ ok: false, error: 'Error al conectar con MySQL' });
   }
 });
