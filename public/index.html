@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Explora vacantes y talento sin registrarte. Regístrate como trabajador o solicitante para subir documentos, publicar especificaciones de trabajo y chatear en tiempo real." />
+  <title>Portal de Empleos · Vacantes, Documentos y Chat Real</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#vacantes" id="brand-home">
+        <span class="brand-mark">PE</span>
+        <span>Portal de Empleos</span>
+      </a>
+
+      <nav class="topnav" aria-label="Navegación principal">
+        <button id="nav-vacantes" class="nav-pill active" type="button" data-view="vacantes">Vacantes</button>
+        <button id="nav-talento" class="nav-pill" type="button" data-view="talento">Trabajadores</button>
+        <button id="nav-panel" class="nav-pill" type="button" data-view="panel">Mi Panel y Documentos</button>
+        <button id="nav-chat" class="nav-pill" type="button" data-view="chat">
+          <span>Chat Real</span>
+          <span id="chat-unread-badge" class="badge-count hidden">0</span>
+        </button>
+      </nav>
+
+      <div id="auth-status" class="auth-status">
+        <div id="guest-actions" class="guest-actions">
+          <button id="btn-abrir-login" class="btn btn-secondary btn-sm" type="button">Iniciar sesión</button>
+          <button id="btn-abrir-registro" class="btn btn-primary btn-sm" type="button">Registrarse</button>
+        </div>
+        <div id="user-actions" class="user-actions hidden">
+          <span id="user-badge" class="user-chip">Usuario</span>
+          <button id="btn-logout" class="btn btn-secondary btn-sm" type="button">Salir</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero público visible para invitados -->
+    <section id="hero-banner" class="hero-compact card">
+      <div class="hero-compact-text">
+        <span class="eyebrow">Acceso abierto · Sin registro previo para explorar</span>
+        <h1>Encuentra trabajo, publica vacantes y conversa en tiempo real.</h1>
+        <p>Explora libremente las vacantes y perfiles publicados. Solo necesitas registrarte cuando quieras subir tus documentos, publicar un trabajo o enviar mensajes reales a otra persona.</p>
+        <div class="hero-actions">
+          <button id="btn-hero-trabajador" class="btn btn-primary" type="button">Registrarme como Trabajador</button>
+          <button id="btn-hero-solicitante" class="btn btn-secondary" type="button">Registrarme como Solicitante</button>
+        </div>
+      </div>
+      <div class="hero-metrics">
+        <div class="metric-box">
+          <strong id="stat-vacantes">0</strong>
+          <span>Vacantes activas</span>
+        </div>
+        <div class="metric-box">
+          <strong id="stat-trabajadores">0</strong>
+          <span>Trabajadores</span>
+        </div>
+        <div class="metric-box">
+          <strong id="stat-documentos">0</strong>
+          <span>Documentos públicos</span>
+        </div>
+        <div class="metric-box">
+          <strong id="stat-solicitantes">0</strong>
+          <span>Solicitantes</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 1: VACANTES (Pública para todos) -->
+    <section id="vista-vacantes" class="view-section">
+      <div class="section-toolbar">
+        <div>
+          <span class="eyebrow">Bolsa de trabajo</span>
+          <h2>Vacantes y especificaciones disponibles</h2>
+        </div>
+        <div class="toolbar-cta">
+          <button id="btn-cta-publicar" class="btn btn-primary" type="button">+ Publicar vacante</button>
+        </div>
+      </div>
+
+      <div class="filter-bar card">
+        <input id="vac-buscar" type="search" placeholder="Buscar puesto, empresa, requisitos, ciudad..." aria-label="Buscar vacantes" />
+        <select id="vac-filtro-modo" aria-label="Filtrar por modalidad">
+          <option value="">Todas las modalidades</option>
+          <option value="Presencial">Presencial</option>
+          <option value="Híbrido">Híbrido</option>
+          <option value="Remoto">Remoto</option>
+        </select>
+        <select id="vac-filtro-contrato" aria-label="Filtrar por tipo de contrato">
+          <option value="">Todos los contratos</option>
+          <option value="Tiempo completo">Tiempo completo</option>
+          <option value="Medio tiempo">Medio tiempo</option>
+          <option value="Por proyecto">Por proyecto</option>
+          <option value="Temporal">Temporal</option>
+          <option value="Prácticas">Prácticas</option>
+        </select>
+      </div>
+
+      <div class="results-meta">
+        <span id="vacantes-public-count" class="muted">Cargando vacantes...</span>
+      </div>
+      <div id="vacantes-public-lista" class="cards-grid"></div>
+    </section>
+
+    <!-- VISTA 2: TALENTO / TRABAJADORES (Pública para todos) -->
+    <section id="vista-talento" class="view-section hidden">
+      <div class="section-toolbar">
+        <div>
+          <span class="eyebrow">Directorio de talento</span>
+          <h2>Trabajadores y documentos acreditados</h2>
+        </div>
+        <div class="toolbar-cta">
+          <button id="btn-cta-subir-doc" class="btn btn-primary" type="button">Subir mi CV y títulos</button>
+        </div>
+      </div>
+
+      <div class="filter-bar card filter-bar-single">
+        <input id="talento-buscar" type="search" placeholder="Buscar por nombre, profesión, oficio o ciudad..." aria-label="Buscar trabajadores" />
+      </div>
+
+      <div class="results-meta">
+        <span id="talento-count" class="muted">Cargando perfiles...</span>
+      </div>
+      <div id="talento-lista" class="cards-grid"></div>
+    </section>
+
+    <!-- VISTA 3: MI PANEL, DOCUMENTOS Y VACANTES (Requiere registro) -->
+    <section id="vista-panel" class="view-section hidden">
+      <div class="panel-header card">
+        <div>
+          <span id="welcome-eyebrow" class="eyebrow">Mi cuenta</span>
+          <h2 id="welcome-title">Panel personal</h2>
+          <p id="welcome-subtitle" class="muted">Administra tu perfil, documentos y actividad en la plataforma.</p>
+        </div>
+        <div class="panel-header-actions">
+          <button id="btn-ir-chat-desde-panel" class="btn btn-secondary" type="button">Abrir Chat Real</button>
+        </div>
+      </div>
+
+      <div class="panel-grid">
+        <!-- Perfil profesional -->
+        <section class="card panel-card">
+          <div class="card-heading">
+            <h3>Mi perfil</h3>
+            <span id="perfil-rol-pill" class="tag">Trabajador</span>
+          </div>
+          <form id="form-perfil" class="form">
+            <label>
+              Nombre completo
+              <input id="perfil-nombre" type="text" maxlength="100" required />
+            </label>
+            <div class="row-2">
+              <label>
+                <span id="label-perfil-profesion">Profesión u oficio</span>
+                <input id="perfil-profesion" type="text" maxlength="120" placeholder="Ej. Electricista, Ingeniero, Diseñador" />
+              </label>
+              <label>
+                Ubicación
+                <input id="perfil-ubicacion" type="text" maxlength="120" placeholder="Ej. CDMX, Monterrey, Remoto" />
+              </label>
+            </div>
+            <label>
+              Disponibilidad / Horario
+              <input id="perfil-disponibilidad" type="text" maxlength="100" placeholder="Ej. Inmediata · Tiempo completo" />
+            </label>
+            <label>
+              Descripción / Experiencia
+              <textarea id="perfil-biografia" rows="3" maxlength="2000" placeholder="Cuéntale a los demás sobre tu experiencia, habilidades o empresa..."></textarea>
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Guardar perfil</button>
+              <span id="perfil-msg" class="inline-msg" aria-live="polite"></span>
+            </div>
+          </form>
+        </section>
+
+        <!-- Subida y gestión de documentos -->
+        <section class="card panel-card">
+          <div class="card-heading">
+            <div>
+              <h3>Mis documentos</h3>
+              <p class="muted small-text">Sube títulos, currículums, identificaciones, certificados o especificaciones (máx. 4 MB: PDF, JPG, PNG, WEBP, DOC, DOCX).</p>
+            </div>
+          </div>
+
+          <form id="form-documento" class="form">
+            <div class="row-2">
+              <label>
+                Tipo de documento
+                <select id="doc-categoria" required>
+                  <option value="curriculum">Currículum Vitae (CV)</option>
+                  <option value="titulo">Título / Diploma</option>
+                  <option value="identificacion">Identificación oficial</option>
+                  <option value="certificado">Certificado / Constancia</option>
+                  <option value="portafolio">Portafolio / Evidencia</option>
+                  <option value="especificacion_trabajo">Especificación de trabajo</option>
+                  <option value="otro">Otro documento</option>
+                </select>
+              </label>
+              <label>
+                Visibilidad
+                <select id="doc-visibilidad">
+                  <option value="publico">Público (visible en mi perfil)</option>
+                  <option value="privado">Privado (solo yo o quien lo reciba en chat)</option>
+                </select>
+              </label>
+            </div>
+            <p id="doc-privacy-hint" class="hint-text hidden">Por seguridad, las identificaciones oficiales se configuran como privadas por defecto. Solo se comparten si tú las envías en el chat.</p>
+            <label>
+              Título del documento
+              <input id="doc-titulo" type="text" maxlength="200" required placeholder="Ej. CV Actualizado 2026 / Título Licenciatura" />
+            </label>
+            <label>
+              Nota o descripción (opcional)
+              <input id="doc-descripcion" type="text" maxlength="500" placeholder="Ej. Emitido en 2024, vigente" />
+            </label>
+            <label class="file-dropzone" for="doc-archivo">
+              <input id="doc-archivo" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" required />
+              <span id="doc-archivo-label">Haz clic o arrastra un archivo aquí (PDF, imagen o Word · máx. 4 MB)</span>
+            </label>
+            <div class="form-actions">
+              <button id="btn-subir-doc" class="btn btn-primary" type="submit">Subir documento</button>
+              <span id="doc-msg" class="inline-msg" aria-live="polite"></span>
+            </div>
+          </form>
+
+          <div class="sub-divider"></div>
+          <div class="list-heading">
+            <h4>Archivos guardados</h4>
+            <span id="mis-docs-count" class="muted">0 archivos</span>
+          </div>
+          <div id="mis-documentos-lista" class="docs-list"></div>
+        </section>
+      </div>
+
+      <!-- Sección exclusiva para Solicitantes: Publicar y administrar vacantes -->
+      <section id="seccion-vacantes-solicitante" class="card panel-card hidden">
+        <div class="card-heading">
+          <div>
+            <h3 id="form-vacante-heading">Publicar trabajo y especificaciones</h3>
+            <p class="muted small-text">Describe claramente el puesto, requisitos y condiciones normales de trabajo para atraer al candidato ideal.</p>
+          </div>
+          <button id="btn-cancelar-edicion-vacante" class="btn btn-secondary btn-sm hidden" type="button">Cancelar edición</button>
+        </div>
+
+        <form id="form-vacante" class="form">
+          <input id="vac-edit-id" type="hidden" value="" />
+          <div class="row-2">
+            <label>
+              Puesto o título del trabajo
+              <input id="vac-titulo" type="text" maxlength="255" required placeholder="Ej. Auxiliar Administrativo / Desarrollador Web" />
+            </label>
+            <label>
+              Empresa o área
+              <input id="vac-tema" type="text" maxlength="100" required placeholder="Ej. Logística / Construcción / Tecnología" />
+            </label>
+          </div>
+          <div class="row-3">
+            <label>
+              Modalidad
+              <select id="vac-modo">
+                <option value="Presencial">Presencial</option>
+                <option value="Híbrido">Híbrido</option>
+                <option value="Remoto">Remoto</option>
+              </select>
+            </label>
+            <label>
+              Tipo de contrato / jornada
+              <select id="vac-contrato">
+                <option value="Tiempo completo">Tiempo completo</option>
+                <option value="Medio tiempo">Medio tiempo</option>
+                <option value="Por proyecto">Por proyecto</option>
+                <option value="Temporal">Temporal</option>
+                <option value="Prácticas">Prácticas</option>
+              </select>
+            </label>
+            <label>
+              Salario o pago ofrecido
+              <input id="vac-salario" type="text" maxlength="120" placeholder="Ej. $14,000 - $18,000 MXN/mes" />
+            </label>
+          </div>
+          <label>
+            Ubicación del trabajo
+            <input id="vac-ubicacion" type="text" maxlength="150" placeholder="Ej. Guadalajara, Jalisco (Col. Centro) o Remoto" />
+          </label>
+          <label>
+            Descripción del trabajo y actividades
+            <textarea id="vac-desc" rows="3" maxlength="10000" required placeholder="Explica en qué consiste el trabajo y las responsabilidades principales..."></textarea>
+          </label>
+          <div class="row-2">
+            <label>
+              Requisitos (escolaridad, experiencia, habilidades, documentos)
+              <textarea id="vac-requisitos" rows="4" maxlength="10000" required placeholder="Ej. Secundaria/Licenciatura, 1 año de experiencia, CV actualizado, identificación vigente..."></textarea>
+            </label>
+            <label>
+              Especificaciones normales del trabajo (horario, días, prestaciones)
+              <textarea id="vac-especificaciones" rows="4" maxlength="10000" required placeholder="Ej. Lunes a viernes 9:00 a 18:00, prestaciones de ley, uniforme incluido, pago quincenal..."></textarea>
+            </label>
+          </div>
+          <div class="form-actions">
+            <button id="btn-guardar-vacante" class="btn btn-primary" type="submit">Publicar vacante</button>
+            <span id="vacante-form-msg" class="inline-msg" aria-live="polite"></span>
+          </div>
+        </form>
+
+        <div class="sub-divider"></div>
+        <div class="list-heading">
+          <h4>Mis vacantes publicadas</h4>
+          <span id="mis-vacantes-count" class="muted">0 vacantes</span>
+        </div>
+        <div id="mis-vacantes-lista" class="vacantes-lista"></div>
+      </section>
+    </section>
+
+    <!-- VISTA 4: CHAT REAL PERSONA A PERSONA (Requiere registro) -->
+    <section id="vista-chat" class="view-section hidden">
+      <div class="chat-workspace card">
+        <aside class="chat-sidebar">
+          <div class="chat-sidebar-header">
+            <div>
+              <span class="eyebrow">Mensajería en vivo</span>
+              <h2>Conversaciones</h2>
+            </div>
+            <span id="chat-estado" class="chat-status">Desconectado</span>
+          </div>
+          <input id="chat-buscar-contacto" type="search" placeholder="Buscar persona por nombre o perfil..." aria-label="Buscar contacto" />
+          <div id="chat-contactos-lista" class="chat-contacts-list"></div>
+        </aside>
+
+        <div class="chat-main">
+          <div class="chat-main-header">
+            <div>
+              <h3 id="chat-activo-nombre">Selecciona una persona</h3>
+              <p id="chat-activo-meta" class="muted small-text">Elige un contacto de la lista para enviar mensajes reales.</p>
+            </div>
+            <button id="btn-ver-perfil-chat" class="btn btn-secondary btn-sm hidden" type="button">Ver perfil y documentos</button>
+          </div>
+
+          <div id="chat-mensajes" class="chat-mensajes" aria-live="polite"></div>
+
+          <div id="chat-adjunto-bar" class="chat-adjunto-bar hidden">
+            <span>Documento a enviar: <strong id="chat-adjunto-nombre"></strong></span>
+            <button id="btn-quitar-adjunto" class="btn-icon-close" type="button" aria-label="Quitar documento adjunto">×</button>
+          </div>
+
+          <form id="form-chat" class="chat-form-bar">
+            <select id="chat-doc-picker" class="chat-doc-picker" disabled title="Adjuntar uno de tus documentos">
+              <option value="">+ Adjuntar doc</option>
+            </select>
+            <input id="chat-input" type="text" maxlength="2000" autocomplete="off" placeholder="Escribe un mensaje real para esta persona..." disabled />
+            <button id="btn-enviar-chat" class="btn btn-primary" type="submit" disabled>Enviar</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>Portal de Empleos · Trabajadores y solicitantes conectados con documentos reales y chat en vivo.</p>
+    </div>
+  </footer>
+
+  <!-- MODAL DE AUTENTICACIÓN -->
+  <div id="modal-auth" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title">
+    <div class="modal-backdrop" data-close-modal="modal-auth"></div>
+    <div class="modal-card card">
+      <button class="modal-close" type="button" data-close-modal="modal-auth" aria-label="Cerrar ventana">×</button>
+      <div class="auth-intro">
+        <span class="eyebrow">Acceso a la plataforma</span>
+        <h2 id="modal-auth-title">Inicia sesión o regístrate</h2>
+        <p id="auth-context-msg">Regístrate para subir documentos, publicar vacantes o enviar mensajes reales.</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Acceso a la cuenta">
+        <button id="tab-login" class="tab active" type="button" role="tab" aria-selected="true">Iniciar sesión</button>
+        <button id="tab-registro" class="tab" type="button" role="tab" aria-selected="false">Registrarse</button>
+      </div>
+
+      <form id="form-login" class="form">
+        <label>
+          Correo electrónico
+          <input id="login-email" name="email" type="email" autocomplete="email" required placeholder="correo@ejemplo.com" />
+        </label>
+        <label>
+          Contraseña
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" />
+        </label>
+        <button class="btn btn-primary" type="submit">Entrar a mi cuenta</button>
+      </form>
+
+      <form id="form-registro" class="form hidden">
+        <label>
+          Nombre completo
+          <input id="reg-nombre" name="nombre" type="text" autocomplete="name" minlength="1" maxlength="100" required placeholder="Tu nombre completo" />
+        </label>
+        <div class="row-2">
+          <label>
+            Correo electrónico
+            <input id="reg-email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="correo@ejemplo.com" />
+          </label>
+          <label>
+            Contraseña (mín. 6 caracteres)
+            <input id="reg-password" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="72" required placeholder="••••••••" />
+          </label>
+        </div>
+        <div class="row-2">
+          <label>
+            Profesión / Área (opcional)
+            <input id="reg-profesion" type="text" maxlength="120" placeholder="Ej. Soldador / RRHH / Contador" />
+          </label>
+          <label>
+            Ciudad / Ubicación (opcional)
+            <input id="reg-ubicacion" type="text" maxlength="120" placeholder="Ej. Monterrey, NL" />
+          </label>
+        </div>
+        <fieldset class="role-picker">
+          <legend>¿Cómo deseas registrarte?</legend>
+          <label class="role-option">
+            <input type="radio" name="rol" value="trabajador" required />
+            <span>
+              <strong>Trabajador</strong>
+              <small>Busco empleo · Sube tu currículum, títulos, identificaciones y contacta solicitantes.</small>
+            </span>
+          </label>
+          <label class="role-option">
+            <input type="radio" name="rol" value="solicitante" required />
+            <span>
+              <strong>Solicitante</strong>
+              <small>Ofrezco empleo · Publica especificaciones del trabajo, requisitos y contacta trabajadores.</small>
+            </span>
+          </label>
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Crear mi cuenta</button>
+      </form>
+
+      <p id="auth-msg" class="msg" role="alert" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <!-- MODAL DE DETALLE (VACANTE O PERFIL DE TRABAJADOR) -->
+  <div id="modal-detalle" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-detalle-title">
+    <div class="modal-backdrop" data-close-modal="modal-detalle"></div>
+    <div class="modal-card modal-card-wide card">
+      <button class="modal-close" type="button" data-close-modal="modal-detalle" aria-label="Cerrar detalle">×</button>
+      <div id="modal-detalle-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
