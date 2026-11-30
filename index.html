@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bolsa de Empleos</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">Portal de Empleos</div>
+      <div id="auth-status" class="auth-status">
+        <span id="user-badge">Invitado</span>
+        <button id="btn-logout" class="btn btn-secondary hidden" type="button">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <section id="auth-card" class="card">
+      <div class="tabs">
+        <button id="tab-login" class="tab active" type="button">Iniciar sesión</button>
+        <button id="tab-registro" class="tab" type="button">Registrarse</button>
+      </div>
+
+      <form id="form-login" class="form">
+        <label>
+          Correo electrónico
+          <input id="login-email" type="email" required placeholder="correo@ejemplo.com" />
+        </label>
+        <label>
+          Contraseña
+          <input id="login-password" type="password" required placeholder="••••••••" />
+        </label>
+        <button class="btn btn-primary" type="submit">Entrar</button>
+      </form>
+
+      <form id="form-registro" class="form hidden">
+        <label>
+          Nombre completo
+          <input id="reg-nombre" type="text" required placeholder="Tu nombre" />
+        </label>
+        <label>
+          Correo electrónico
+          <input id="reg-email" type="email" required placeholder="correo@ejemplo.com" />
+        </label>
+        <label>
+          Contraseña (mínimo 6 caracteres)
+          <input id="reg-password" type="password" minlength="6" required placeholder="••••••••" />
+        </label>
+        <button class="btn btn-primary" type="submit">Crear cuenta</button>
+      </form>
+
+      <p id="auth-msg" class="msg"></p>
+    </section>
+
+    <section id="app-panel" class="card hidden">
+      <div class="panel-header">
+        <div>
+          <h1 id="welcome-title">Vacantes y postulaciones</h1>
+          <p id="user-stats" class="muted">XP: 0 · Nivel: 1</p>
+        </div>
+        <button id="btn-add-xp" class="btn btn-secondary" type="button">+25 XP</button>
+      </div>
+
+      <form id="form-vacante" class="form vacante-form">
+        <h2>Publicar vacante / postulación</h2>
+        <div class="row-2">
+          <label>
+            Puesto o título
+            <input id="vac-titulo" type="text" required placeholder="Ej. Desarrollador Frontend Jr" />
+          </label>
+          <label>
+            Modalidad
+            <select id="vac-modo">
+              <option value="Remoto">Remoto</option>
+              <option value="Híbrido">Híbrido</option>
+              <option value="Presencial">Presencial</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          Empresa o área
+          <input id="vac-tema" type="text" placeholder="Ej. Tecnología / Soporte TI" />
+        </label>
+        <label>
+          Descripción / requisitos
+          <textarea id="vac-desc" rows="3" placeholder="Detalles del puesto, salario o notas..."></textarea>
+        </label>
+        <button class="btn btn-primary" type="submit">Guardar vacante</button>
+      </form>
+
+      <div class="list-section">
+        <h2>Vacantes guardadas</h2>
+        <div id="vacantes-lista" class="vacantes-lista"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
