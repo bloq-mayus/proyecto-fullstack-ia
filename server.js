@@ -6,7 +6,17 @@ const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const path = require('path');
-const { crearNotificador } = require('./correo');
+const fs = require('fs');
+
+let notificarInicioSesion = () => {};
+const rutaCorreo = path.join(__dirname, 'correo.js');
+if (fs.existsSync(rutaCorreo)) {
+  const { crearNotificador } = require('./correo');
+  const notificador = crearNotificador();
+  if (notificador && typeof notificador.notificarInicioSesion === 'function') {
+    notificarInicioSesion = notificador.notificarInicioSesion;
+  }
+}
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || !JWT_SECRET.trim()) {
@@ -14,7 +24,6 @@ if (!JWT_SECRET || !JWT_SECRET.trim()) {
   process.exit(1);
 }
 
-const { notificarInicioSesion } = crearNotificador();
 const app = express();
 const PORT = process.env.PORT || 3000;
 const cookieOptions = {
@@ -34,13 +43,22 @@ const limiter = rateLimit({
 app.use(limiter);
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+
+const carpetaPublic = path.join(__dirname, 'public');
+if (fs.existsSync(carpetaPublic)) {
+  app.use(express.static(carpetaPublic));
+}
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
+  port: Number(process.env.DB_PORT) || 4000,
   user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'plataforma_dev_db',
+  database: process.env.DB_NAME || 'test',
+  ssl: {
+    minVersion: 'TLSv1.2',
+    rejectUnauthorized: true
+  },
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0
@@ -141,31 +159,30 @@ app.post('/api/auth/login', async (req, res) => {
     if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
       return res.status(400).json({ error: 'Correo y contraseña requeridos' });
     }
+    const emailNormalizado = email.trim().toLowerCase();
     const [filas] = await pool.query(
       'SELECT id, nombre, email, password_hash, xp, nivel FROM usuarios WHERE email = ?',
-      [email.trim().toLowerCase()]
+      [emailNormalizado]
     );
     if (filas.length === 0) {
       return res.status(401).json({ error: 'Credenciales incorrectas' });
     }
-    const userRow = filas[0];
-    const valida = await bcrypt.compare(password, userRow.password_hash);
-    if (!valida) {
+    const fila = filas[0];
+    const coincide = await bcrypt.compare(password, fila.password_hash);
+    if (!coincide) {
       return res.status(401).json({ error: 'Credenciales incorrectas' });
     }
-    const token = jwt.sign({ id: userRow.id, email: userRow.email }, JWT_SECRET, { expiresIn: '24h' });
+    const usuario = {
+      id: fila.id,
+      nombre: fila.nombre,
+      email: fila.email,
+      xp: fila.xp,
+      nivel: fila.nivel
+    };
+    const token = jwt.sign({ id: usuario.id, email: usuario.email }, JWT_SECRET, { expiresIn: '24h' });
     res.cookie('devacademy_session', token, { ...cookieOptions, maxAge: 24 * 60 * 60 * 1000 });
-    res.json({
-      token,
-      usuario: {
-        id: userRow.id,
-        nombre: userRow.nombre,
-        email: userRow.email,
-        xp: userRow.xp,
-        nivel: userRow.nivel
-      }
-    });
-    notificarInicioSesion(userRow.email);
+    Promise.resolve(notificarInicioSesion(usuario)).catch(() => {});
+    res.json({ token, usuario });
   } catch (error) {
     res.status(500).json({ error: 'Error al iniciar sesión' });
   }
@@ -173,13 +190,13 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.post('/api/auth/logout', (req, res) => {
   res.clearCookie('devacademy_session', cookieOptions);
-  res.json({ cerrado: true });
+  res.json({ ok: true });
 });
 
 app.get('/api/usuario/perfil', autenticarToken, async (req, res) => {
   try {
     const [filas] = await pool.query(
-      'SELECT id, nombre, email, xp, nivel FROM usuarios WHERE id = ?',
+      'SELECT id, nombre, email, xp, nivel, creado_en FROM usuarios WHERE id = ?',
       [req.usuario.id]
     );
     if (filas.length === 0) {
@@ -192,109 +209,93 @@ app.get('/api/usuario/perfil', autenticarToken, async (req, res) => {
 });
 
 app.post('/api/usuario/xp', autenticarToken, async (req, res) => {
-  let conexion;
   try {
-    const valor = cuerpoValido(req.body) ? req.body.puntos : undefined;
-    const puntos = (typeof valor === 'number' || (typeof valor === 'string' && valor.trim())) ? Number(valor) : NaN;
-    if (!Number.isFinite(puntos) || puntos < 1 || puntos > 500) {
+    if (!cuerpoValido(req.body)) {
       return res.status(400).json({ error: 'Cantidad de XP inválida' });
     }
-    conexion = await pool.getConnection();
-    await conexion.beginTransaction();
-    const [filas] = await conexion.query('SELECT xp FROM usuarios WHERE id = ? FOR UPDATE', [req.usuario.id]);
+    const cantidad = Number(req.body.cantidad);
+    if (!Number.isSafeInteger(cantidad) || cantidad <= 0 || cantidad > 10000) {
+      return res.status(400).json({ error: 'Cantidad de XP inválida' });
+    }
+    const [filas] = await pool.query('SELECT xp, nivel FROM usuarios WHERE id = ?', [req.usuario.id]);
     if (filas.length === 0) {
-      await conexion.rollback();
       return res.status(404).json({ error: 'Usuario no encontrado' });
     }
-    const nuevoXp = Number(filas[0].xp) + Math.floor(puntos);
+    const nuevoXp = filas[0].xp + cantidad;
     const nuevoNivel = calcularNivel(nuevoXp);
-    await conexion.query('UPDATE usuarios SET xp = ?, nivel = ? WHERE id = ?', [nuevoXp, nuevoNivel, req.usuario.id]);
-    await conexion.commit();
+    await pool.query('UPDATE usuarios SET xp = ?, nivel = ? WHERE id = ?', [nuevoXp, nuevoNivel, req.usuario.id]);
     res.json({ xp: nuevoXp, nivel: nuevoNivel });
   } catch (error) {
-    if (conexion) {
-      try {
-        await conexion.rollback();
-      } catch (rollbackError) {
-      }
-    }
     res.status(500).json({ error: 'Error al actualizar XP' });
-  } finally {
-    if (conexion) conexion.release();
   }
 });
 
 app.get('/api/proyectos', autenticarToken, async (req, res) => {
   try {
     const [filas] = await pool.query(
-      'SELECT id, titulo, modo, tema, codigo_html, codigo_css, codigo_js, actualizado_en FROM proyectos WHERE usuario_id = ? ORDER BY actualizado_en DESC',
+      'SELECT id, usuario_id, titulo, modo, tema, codigo_html, codigo_css, codigo_js, actualizado_en FROM proyectos WHERE usuario_id = ? ORDER BY actualizado_en DESC',
       [req.usuario.id]
     );
     res.json({ proyectos: filas });
   } catch (error) {
-    res.status(500).json({ error: 'Error al consultar proyectos' });
+    res.status(500).json({ error: 'Error al obtener proyectos' });
   }
 });
 
 app.post('/api/proyectos', autenticarToken, async (req, res) => {
   try {
-    if (!camposProyectoValidos(req.body) || !req.body.titulo || !req.body.titulo.trim() ||
-        !req.body.modo || !req.body.modo.trim()) {
-      return res.status(400).json({ error: 'Título y modo son obligatorios' });
+    if (!camposProyectoValidos(req.body)) {
+      return res.status(400).json({ error: 'Datos del proyecto inválidos' });
     }
-    const { titulo, modo, tema, codigo_html, codigo_css, codigo_js } = req.body;
+    const titulo = (req.body.titulo || 'Proyecto sin título').trim().slice(0, 255) || 'Proyecto sin título';
+    const modo = (req.body.modo || 'web').trim().slice(0, 50) || 'web';
+    const tema = (req.body.tema || 'General').trim().slice(0, 100) || 'General';
+    const codigoHtml = req.body.codigo_html || '';
+    const codigoCss = req.body.codigo_css || '';
+    const codigoJs = req.body.codigo_js || '';
     const [resultado] = await pool.query(
       'INSERT INTO proyectos (usuario_id, titulo, modo, tema, codigo_html, codigo_css, codigo_js) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [req.usuario.id, titulo.trim(), modo.trim(), (tema || 'General').trim(), codigo_html || '', codigo_css || '', codigo_js || '']
+      [req.usuario.id, titulo, modo, tema, codigoHtml, codigoCss, codigoJs]
     );
-    const [creado] = await pool.query(
-      'SELECT id, titulo, modo, tema, codigo_html, codigo_css, codigo_js, actualizado_en FROM proyectos WHERE id = ? AND usuario_id = ?',
-      [resultado.insertId, req.usuario.id]
+    const [filas] = await pool.query(
+      'SELECT id, usuario_id, titulo, modo, tema, codigo_html, codigo_css, codigo_js, actualizado_en FROM proyectos WHERE id = ?',
+      [resultado.insertId]
     );
-    if (creado.length === 0) {
-      return res.status(404).json({ error: 'Proyecto no encontrado' });
-    }
-    res.status(201).json({ proyecto: creado[0] });
+    res.status(201).json({ proyecto: filas[0] });
   } catch (error) {
-    res.status(500).json({ error: 'Error al guardar proyecto' });
+    res.status(500).json({ error: 'Error al crear proyecto' });
   }
 });
 
 app.put('/api/proyectos/:id', autenticarToken, async (req, res) => {
   try {
-    const proyectoId = Number(req.params.id);
-    if (!idValido(proyectoId)) {
-      return res.status(400).json({ error: 'Proyecto inválido' });
+    const id = Number(req.params.id);
+    if (!idValido(id) || !camposProyectoValidos(req.body)) {
+      return res.status(400).json({ error: 'Datos inválidos' });
     }
-    if (!camposProyectoValidos(req.body) ||
-        (typeof req.body.titulo === 'string' && !req.body.titulo.trim()) ||
-        (typeof req.body.modo === 'string' && !req.body.modo.trim())) {
-      return res.status(400).json({ error: 'Datos de proyecto inválidos' });
-    }
-    const { titulo, modo, tema, codigo_html, codigo_css, codigo_js } = req.body;
-    const [existentes] = await pool.query(
-      'SELECT id FROM proyectos WHERE id = ? AND usuario_id = ?',
-      [proyectoId, req.usuario.id]
+    const [actuales] = await pool.query(
+      'SELECT id, titulo, modo, tema, codigo_html, codigo_css, codigo_js FROM proyectos WHERE id = ? AND usuario_id = ?',
+      [id, req.usuario.id]
     );
-    if (existentes.length === 0) {
+    if (actuales.length === 0) {
       return res.status(404).json({ error: 'Proyecto no encontrado' });
     }
-    const [resultado] = await pool.query(
+    const actual = actuales[0];
+    const titulo = req.body.titulo !== undefined ? (req.body.titulo || '').trim().slice(0, 255) || actual.titulo : actual.titulo;
+    const modo = req.body.modo !== undefined ? (req.body.modo || '').trim().slice(0, 50) || actual.modo : actual.modo;
+    const tema = req.body.tema !== undefined ? (req.body.tema || '').trim().slice(0, 100) || actual.tema : actual.tema;
+    const codigoHtml = req.body.codigo_html !== undefined ? (req.body.codigo_html || '') : actual.codigo_html;
+    const codigoCss = req.body.codigo_css !== undefined ? (req.body.codigo_css || '') : actual.codigo_css;
+    const codigoJs = req.body.codigo_js !== undefined ? (req.body.codigo_js || '') : actual.codigo_js;
+    await pool.query(
       'UPDATE proyectos SET titulo = ?, modo = ?, tema = ?, codigo_html = ?, codigo_css = ?, codigo_js = ? WHERE id = ? AND usuario_id = ?',
-      [(titulo || 'Proyecto sin título').trim(), (modo || 'practica').trim(), (tema || 'General').trim(),
-        codigo_html || '', codigo_css || '', codigo_js || '', proyectoId, req.usuario.id]
+      [titulo, modo, tema, codigoHtml, codigoCss, codigoJs, id, req.usuario.id]
     );
-    if (resultado.affectedRows === 0) {
-      return res.status(404).json({ error: 'Proyecto no encontrado' });
-    }
-    const [actualizado] = await pool.query(
-      'SELECT id, titulo, modo, tema, codigo_html, codigo_css, codigo_js, actualizado_en FROM proyectos WHERE id = ? AND usuario_id = ?',
-      [proyectoId, req.usuario.id]
+    const [filas] = await pool.query(
+      'SELECT id, usuario_id, titulo, modo, tema, codigo_html, codigo_css, codigo_js, actualizado_en FROM proyectos WHERE id = ?',
+      [id]
     );
-    if (actualizado.length === 0) {
-      return res.status(404).json({ error: 'Proyecto no encontrado' });
-    }
-    res.json({ proyecto: actualizado[0] });
+    res.json({ proyecto: filas[0] });
   } catch (error) {
     res.status(500).json({ error: 'Error al actualizar proyecto' });
   }
@@ -302,33 +303,30 @@ app.put('/api/proyectos/:id', autenticarToken, async (req, res) => {
 
 app.delete('/api/proyectos/:id', autenticarToken, async (req, res) => {
   try {
-    const proyectoId = Number(req.params.id);
-    if (!idValido(proyectoId)) {
-      return res.status(400).json({ error: 'Proyecto inválido' });
+    const id = Number(req.params.id);
+    if (!idValido(id)) {
+      return res.status(400).json({ error: 'ID inválido' });
     }
     const [resultado] = await pool.query(
       'DELETE FROM proyectos WHERE id = ? AND usuario_id = ?',
-      [proyectoId, req.usuario.id]
+      [id, req.usuario.id]
     );
     if (resultado.affectedRows === 0) {
       return res.status(404).json({ error: 'Proyecto no encontrado' });
     }
-    res.json({ eliminado: true, id: proyectoId });
+    res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ error: 'Error al eliminar proyecto' });
   }
 });
 
-app.use((error, req, res, next) => {
-  if (error && error.type === 'entity.parse.failed') {
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'JSON inválido' });
-  }
-  if (error && error.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Solicitud demasiado grande' });
   }
   res.status(500).json({ error: 'Error interno del servidor' });
 });
 
 app.listen(PORT, () => {
-  console.log(`Servidor corriendo en http://localhost:${PORT}`);
+  console.log(`Servidor corriendo en puerto ${PORT}`);
 });
